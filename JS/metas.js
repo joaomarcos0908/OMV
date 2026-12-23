@@ -105,7 +105,8 @@
   mascaraMoeda(document.getElementById('meta-valor-alvo'));
   mascaraMoeda(document.getElementById('meta-valor-atual'));
 
-  document.getElementById('meta-botao-adicionar').addEventListener('click', async ()=>{
+  document.getElementById('form-meta').addEventListener('submit', async (event)=>{
+    event.preventDefault();
     const nome = document.getElementById('meta-nome').value.trim();
     const valorAlvo = parseDecimal(document.getElementById('meta-valor-alvo').value);
     const valorAtual = parseDecimal(document.getElementById('meta-valor-atual').value) || 0;
@@ -116,19 +117,20 @@
     if (!interfaceOMV.dataValida('meta-data-limite', true)) return;
     if (dataLimite && dataLimite < new Date().toLocaleDateString('sv-SE')) { interfaceOMV.invalido('meta-data-limite', 'Escolha hoje ou uma data futura.'); return; }
     const statusEl = document.getElementById('status-salvamento');
+    const botao = document.getElementById('meta-botao-adicionar');
+    botao.disabled = true;
     try{
       await auth.apiFetch('/metas', {
         method: 'POST',
         body: JSON.stringify({ nome, valorAlvo, valorAtual, dataLimite: dataLimite || null })
       });
-      document.getElementById('meta-nome').value='';
-      document.getElementById('meta-valor-alvo').value='';
-      document.getElementById('meta-valor-atual').value='';
-      document.getElementById('meta-data-limite').value='';
+      document.getElementById('dialogo-meta').close();
       statusEl.textContent = 'salvo';
       await carregarEstado();
     }catch(e){
       statusEl.textContent = 'erro ao salvar';
+    }finally{
+      botao.disabled = false;
     }
   });
 
@@ -158,8 +160,8 @@
       return 0;
     });
     if(ordenadas.length===0){
-      lista.innerHTML = '<p class="texto-ajuda">Comece pela sua reserva de emergência. Dê um nome à meta e defina quanto quer guardar.</p><button class="botao-secundario" id="criar-primeira-meta">Criar primeira meta</button>';
-      document.getElementById('criar-primeira-meta').addEventListener('click', () => document.getElementById('meta-nome').focus());
+      lista.innerHTML = '<div class="meta-vazia"><p>Comece pela sua reserva de emergência. Dê um nome à meta e defina quanto quer guardar.</p><button class="botao-primario" id="criar-primeira-meta">Criar primeira meta</button></div>';
+      document.getElementById('criar-primeira-meta').addEventListener('click', () => interfaceOMV.abrir('form-meta'));
     } else {
       ordenadas.forEach(m=>{
         const progresso = m.valorAlvo>0 ? Math.min(100, (m.valorAtual/m.valorAlvo)*100) : 0;
@@ -167,21 +169,24 @@
         div.className='meta-item';
         div.innerHTML = `
           <div class="meta-cabecalho">
-            <span class="meta-nome">${escaparHtml(m.nome)}</span>
-            <span class="meta-valores">${formatarMoeda(m.valorAtual)} / ${formatarMoeda(m.valorAlvo)}</span>
-          </div>
-          <p class="meta-progresso">${Math.round(progresso)}% concluído · ${m.valorAtual >= m.valorAlvo ? 'Meta alcançada!' : 'Faltam ' + formatarMoeda(m.valorAlvo - m.valorAtual)}</p>
-          <div class="barra-trilho" role="progressbar" aria-label="Progresso de ${escaparHtml(m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progresso)}">
-            <div class="barra-preenchimento" style="width:${progresso}%"></div>
-          </div>
-          <div class="meta-rodape">
-            <span>${m.dataLimite ? 'Limite: '+formatarDataBR(m.dataLimite) : 'Sem data limite'}</span>
+            <h2 class="meta-nome">${escaparHtml(m.nome)}</h2>
             <button class="botao-icone botao-perigo" data-id="${m.id}" title="Remover" aria-label="Remover meta ${escaparHtml(m.nome)}">${ICONE_REMOVER}</button>
           </div>
-          <form class="meta-atualizar">
-            <div class="campo"><label for="guardado-${m.id}">Total já guardado (R$)</label><input id="guardado-${m.id}" inputmode="decimal" value="${m.valorAtual.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})}" required /></div>
-            <button class="botao-secundario" type="submit">Atualizar valor</button>
-          </form>
+          <span class="meta-valores">${formatarMoeda(m.valorAtual)} <small>de ${formatarMoeda(m.valorAlvo)}</small></span>
+          <div class="barra-trilho" role="progressbar" aria-label="Progresso de ${escaparHtml(m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(progresso)}">
+            <div class="barra-preenchimento${progresso >= 100 ? ' completa' : ''}" style="width:${progresso}%"></div>
+          </div>
+          <div class="meta-rodape">
+            <span>${m.valorAtual >= m.valorAlvo ? 'Meta alcançada!' : Math.floor(progresso) + '% · faltam ' + formatarMoeda(m.valorAlvo - m.valorAtual)}</span>
+            <span>${m.dataLimite ? 'Até '+formatarDataBR(m.dataLimite) : 'Sem data limite'}</span>
+          </div>
+          <details>
+            <summary>Atualizar valor</summary>
+            <form class="meta-atualizar" novalidate>
+              <div class="campo"><label for="guardado-${m.id}">Total já guardado (R$)</label><input id="guardado-${m.id}" inputmode="decimal" value="${m.valorAtual.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})}" /></div>
+              <button class="botao-primario" type="submit">Salvar</button>
+            </form>
+          </details>
         `;
         const campo = div.querySelector('input');
         mascaraMoeda(campo);
@@ -198,7 +203,7 @@
             renderizarMetas();
             interfaceOMV.mensagem('Valor da meta atualizado.');
             const atualizado = document.getElementById(campo.id);
-            if (atualizado) atualizado.focus();
+            if (atualizado) atualizado.closest('.meta-item').querySelector('summary').focus();
           } catch (erro) {
             interfaceOMV.mensagem('Não foi possível atualizar a meta. Confira sua conexão e tente novamente.', 'erro', div);
           } finally { botao.disabled = false; }

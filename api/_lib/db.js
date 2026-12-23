@@ -40,6 +40,7 @@ const SQL_SCHEMA = `
     valor       NUMERIC(10,2) NOT NULL,
     data        DATE NOT NULL,
     fixa        BOOLEAN DEFAULT false,
+    fixa_copiada BOOLEAN NOT NULL DEFAULT false,
     criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
@@ -99,6 +100,12 @@ const COLUNAS_USUARIOS = `
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bloqueado_ate TIMESTAMPTZ;
 `;
 
+// Marca a despesa fixa que já foi repetida em um mês seguinte. Sem isso, uma
+// cópia excluída ou renomeada pelo usuário seria criada de novo.
+const COLUNAS_GASTOS = `
+  ALTER TABLE gastos ADD COLUMN IF NOT EXISTS fixa_copiada BOOLEAN NOT NULL DEFAULT false;
+`;
+
 async function aplicarMigracoesInvestimentos(p) {
   const { rows } = await p.query(
     `SELECT column_name, numeric_precision AS p, numeric_scale AS s
@@ -124,6 +131,7 @@ async function garantirSchema() {
     prontoSchema = p
       .query(SQL_SCHEMA)
       .then(() => p.query(COLUNAS_USUARIOS))
+      .then(() => p.query(COLUNAS_GASTOS))
       .then(() => aplicarMigracoesInvestimentos(p))
       .then(() => true)
       .catch((err) => {
