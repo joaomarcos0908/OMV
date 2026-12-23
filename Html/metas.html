@@ -27,84 +27,64 @@
     <meta name="twitter:title" content="Metas — OMV | Organiza Minha Vida" />
     <meta name="twitter:description" content="Acompanhe suas metas financeiras com barra de progresso, valor atual e prazo limite." />
     <meta name="twitter:image" content="https://omv-lake.vercel.app/assets/og-image.png" />
-    <link rel="stylesheet" href="/CSS/estilosPagSecundarias.css" />
     <link rel="stylesheet" href="/CSS/interface.css" />
+    <link rel="stylesheet" href="/CSS/estilosPagSecundarias.css" />
   </head>
   <body>
     <div class="aplicativo">
       <header class="cabecalho-topo">
-        <div>
-          <span class="marca-eyebrow">livro-caixa pessoal</span>
-          <h1>
-            <img class="marca-logo" src="/assets/marca.svg" alt="" width="22" height="22" />
-            OMV
-          </h1>
-        </div>
+        <a class="marca" href="/app"><img class="marca-logo" src="/assets/marca.svg" alt="" width="26" height="26" />OMV</a>
         <nav class="menu-abas" aria-label="Navegação principal">
           <a class="aba-botao" href="/app">Início</a>
           <a class="aba-botao" href="/app/investimentos">Investimentos</a>
-          <a class="aba-botao ativo" aria-current="page">Metas</a>
+          <a class="aba-botao ativo" href="/app/metas" aria-current="page">Metas</a>
         </nav>
-        <span class="status-salvamento" id="status-salvamento" role="status" aria-live="polite"
-          >carregando...</span
-        >
-        <button id="botao-sair" class="botao-voltar botao-perigo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
+        <span class="status-salvamento" id="status-salvamento" role="status" aria-live="polite">carregando...</span>
+        <button id="botao-sair" class="botao-voltar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
           Sair
         </button>
       </header>
-      <section class="painel ativo" id="painel-metas">
-        <div class="cartao">
-          <h2>Nova meta</h2>
-          <div class="linha-formulario">
-            <div class="campo">
-              <label for="meta-nome">Nome da meta</label>
-              <input
-                type="text"
-                id="meta-nome"
-                placeholder="Ex: Reserva de emergência"
-              />
-            </div>
-            <div class="campo campo-media">
-              <label for="meta-valor-alvo">Valor alvo (R$)</label>
-              <input
-                type="text"
-                id="meta-valor-alvo"
-                inputmode="decimal"
-                placeholder="0,00"
-              />
-            </div>
-            <div class="campo campo-media">
-              <label for="meta-valor-atual">Já guardado (R$)</label>
-              <input
-                type="text"
-                id="meta-valor-atual"
-                inputmode="decimal"
-                placeholder="0,00"
-              />
-            </div>
-            <div class="campo campo-media">
-              <label for="meta-data-limite">Data limite</label>
-              <input type="text" id="meta-data-limite" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" />
-            </div>
-          </div>
-          <div class="rodape-formulario">
-            <button class="botao-primario" id="meta-botao-adicionar">
-              Criar meta
-            </button>
-          </div>
-        </div>
 
-        <div class="cartao">
-          <h2>Suas metas</h2>
-          <div id="meta-lista"></div>
+      <main id="painel-metas">
+        <div class="topo-pagina">
+          <h1>Metas</h1>
+          <div class="acoes-painel">
+            <button class="botao-primario" data-abrir="form-meta">Nova meta</button>
+          </div>
         </div>
-      </section>
+        <div id="meta-lista"></div>
+      </main>
     </div>
+
+    <dialog id="dialogo-meta" aria-labelledby="meta-titulo">
+      <form class="cartao" id="form-meta" novalidate>
+        <h2 id="meta-titulo">Nova meta</h2>
+          <div class="linha-formulario">
+            <div class="campo campo-inteiro">
+              <label for="meta-nome">Nome da meta</label>
+              <input id="meta-nome" type="text" placeholder="Ex: Reserva de emergência" />
+            </div>
+            <div class="campo">
+              <label for="meta-valor-alvo">Valor alvo (R$)</label>
+              <input id="meta-valor-alvo" type="text" inputmode="decimal" placeholder="0,00" />
+            </div>
+            <div class="campo">
+              <label for="meta-valor-atual">Já guardado (R$)</label>
+              <input id="meta-valor-atual" type="text" inputmode="decimal" placeholder="0,00" />
+            </div>
+            <div class="campo">
+              <label for="meta-data-limite">Data limite (opcional)</label>
+              <input id="meta-data-limite" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" />
+            </div>
+          </div>
+        <div class="rodape-formulario">
+          <button type="button" class="botao-secundario" data-fechar>Cancelar</button>
+          <button type="submit" class="botao-primario" id="meta-botao-adicionar">Criar meta</button>
+        </div>
+      </form>
+    </dialog>
+
     <footer class="rodape-privacidade"><a href="/privacidade">Política de privacidade</a><a href="/app/privacidade">Meus dados</a><a href="mailto:joaomarcosnog10@gmail.com">Contato de privacidade</a></footer>
     <script src="/JS/auth.js"></script>
     <script src="/JS/interface.js"></script>

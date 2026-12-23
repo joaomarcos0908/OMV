@@ -123,11 +123,13 @@
   }
 
   let estado = { receitas: [], gastos: [] };
-  let graficoGastos = null;
-  let graficoReceitas = null;
+  const graficos = { gastos: null, receitas: null };
   let editandoGastoId = null;
   let editandoReceitaId = null;
   let copiaEmCurso = Promise.resolve();
+  let mesesDisponiveis = [];
+  // categoria escolhida no gráfico; null mostra todos os lançamentos
+  const filtro = { gastos: null, receitas: null };
 
   const mesSelecionado = () => document.getElementById('filtro-mes').value || chaveMesAtual();
 
@@ -148,11 +150,26 @@
     }catch(e){
       statusEl.textContent = 'erro ao carregar dados';
     }
-    const hoje = new Date().toISOString().slice(0,10);
-    document.getElementById('gasto-data').value = formatarDataInput(hoje);
-    document.getElementById('receita-data').value = formatarDataInput(hoje);
     renderizarTudo();
   }
+
+  // Volta o formulário para "novo lançamento", inclusive após cancelar uma edição.
+  function prepararNovoGasto(){
+    editandoGastoId = null;
+    document.getElementById('gasto-data').value = formatarDataInput(new Date().toISOString().slice(0,10));
+    document.getElementById('gasto-titulo').textContent = 'Nova despesa';
+    document.getElementById('gasto-botao-adicionar').textContent = 'Adicionar despesa';
+  }
+  function prepararNovaReceita(){
+    editandoReceitaId = null;
+    document.getElementById('receita-data').value = formatarDataInput(new Date().toISOString().slice(0,10));
+    document.getElementById('receita-titulo').textContent = 'Nova receita';
+    document.getElementById('receita-botao-adicionar').textContent = 'Adicionar receita';
+  }
+  document.getElementById('dialogo-gasto').addEventListener('reiniciar', prepararNovoGasto);
+  document.getElementById('dialogo-receita').addEventListener('reiniciar', prepararNovaReceita);
+  prepararNovoGasto();
+  prepararNovaReceita();
 
   mascaraData(document.getElementById('gasto-data'));
   mascaraData(document.getElementById('receita-data'));
@@ -169,9 +186,27 @@
     const meses = Array.from(conjuntoMeses).sort().reverse();
     select.innerHTML = meses.map(m=> `<option value="${m}">${formatarChaveMes(m)}</option>`).join('');
     select.value = meses.includes(anterior) ? anterior : chaveMesAtual();
+    mesesDisponiveis = meses;
+    // a lista vai do mês mais recente para o mais antigo
+    const posicao = meses.indexOf(select.value);
+    document.getElementById('mes-anterior').disabled = posicao === meses.length - 1;
+    document.getElementById('mes-seguinte').disabled = posicao === 0;
   }
 
-  document.getElementById('filtro-mes').addEventListener('change', renderizarTudo);
+  function trocarMes(){
+    filtro.gastos = null;
+    filtro.receitas = null;
+    renderizarTudo();
+  }
+  function andarMes(passo){
+    const destino = mesesDisponiveis[mesesDisponiveis.indexOf(mesSelecionado()) + passo];
+    if(!destino) return;
+    document.getElementById('filtro-mes').value = destino;
+    trocarMes();
+  }
+  document.getElementById('filtro-mes').addEventListener('change', trocarMes);
+  document.getElementById('mes-anterior').addEventListener('click', () => andarMes(1));
+  document.getElementById('mes-seguinte').addEventListener('click', () => andarMes(-1));
 
   // O servidor decide o que copiar e garante que cada despesa fixa seja
   // repetida uma única vez; aqui só evitamos a chamada quando nada falta.
@@ -206,10 +241,8 @@
     renderizarFiltroMes();
     const mes = mesSelecionado();
     renderizarResumo(mes);
-    renderizarTabelaGastos(mes);
-    renderizarTabelaReceitas(mes);
-    renderizarGraficoGastos(mes);
-    renderizarGraficoReceitas(mes);
+    renderizarLancamentos('gastos', mes);
+    renderizarLancamentos('receitas', mes);
     copiaEmCurso = copiarFixas(mes);
   }
 
@@ -220,16 +253,20 @@
     const totalReceitas = receitasDoMes.reduce((s,r)=>s+r.valor,0);
     const saldo = totalReceitas - totalDespesas;
 
+    const uso = totalReceitas > 0 ? totalDespesas / totalReceitas * 100 : 0;
+
     document.getElementById('resumo-indicadores').innerHTML = `
-      <div class="indicador"><div class="indicador-rotulo">Receitas (${formatarChaveMes(mes)})</div><div class="indicador-valor positivo">${formatarMoeda(totalReceitas)}</div></div>
-      <div class="indicador"><div class="indicador-rotulo">Despesas (${formatarChaveMes(mes)})</div><div class="indicador-valor negativo">${formatarMoeda(totalDespesas)}</div></div>
-      <div class="indicador"><div class="indicador-rotulo">Saldo do mês</div><div class="indicador-valor ${saldo>=0?'positivo':'negativo'}">${formatarMoeda(saldo)}</div></div>
+      <div class="indicador indicador--principal"><div class="indicador-rotulo">Saldo do mês</div><div class="indicador-valor ${saldo>=0?'positivo':'negativo'}">${formatarMoeda(saldo)}</div></div>
+      <div class="indicador"><div class="indicador-rotulo">Receitas</div><div class="indicador-valor">${formatarMoeda(totalReceitas)}</div></div>
+      <div class="indicador"><div class="indicador-rotulo">Despesas</div><div class="indicador-valor">${formatarMoeda(totalDespesas)}</div></div>
+      ${totalReceitas > 0 ? `<div class="indicador indicador--uso"><div class="indicador-rotulo">${formatarPercentual(uso)} das receitas já foram gastas</div><div class="barra-trilho"><div class="barra-preenchimento${uso > 100 ? ' excedida' : ''}" style="width:${Math.min(100, uso)}%"></div></div></div>` : ''}
     `;
   }
 
   // ---------- GASTOS ----------
 
-  async function adicionarOuAtualizarGasto(){
+  async function adicionarOuAtualizarGasto(event){
+    event.preventDefault();
     const desc = document.getElementById('gasto-descricao').value.trim();
     const cat = document.getElementById('gasto-categoria').value;
     const valor = parseDecimal(document.getElementById('gasto-valor').value);
@@ -239,6 +276,8 @@
     if (!interfaceOMV.dataValida('gasto' + '-data', true)) return;
     const fixa = document.getElementById('gasto-fixa').checked;
     const statusEl = document.getElementById('status-salvamento');
+    const botao = document.getElementById('gasto-botao-adicionar');
+    botao.disabled = true;
 
     try{
       if(editandoGastoId){
@@ -246,25 +285,24 @@
           method: 'PUT',
           body: JSON.stringify({ id: editandoGastoId, descricao: desc, categoria: cat, valor: valor, data: data, fixa: fixa })
         });
-        editandoGastoId = null;
-        document.getElementById('gasto-botao-adicionar').textContent = 'Adicionar despesa';
       } else {
         await auth.apiFetch('/gastos', {
           method: 'POST',
           body: JSON.stringify({ descricao: desc, categoria: cat, valor: valor, data: data, fixa: fixa })
         });
-        document.getElementById('gasto-descricao').value='';
-        document.getElementById('gasto-valor').value='';
       }
+      document.getElementById('dialogo-gasto').close();
       statusEl.textContent = 'salvo';
     }catch(e){
       statusEl.textContent = 'erro ao salvar';
       return;
+    }finally{
+      botao.disabled = false;
     }
     await carregarEstado();
   }
 
-  document.getElementById('gasto-botao-adicionar').addEventListener('click', adicionarOuAtualizarGasto);
+  document.getElementById('form-gasto').addEventListener('submit', adicionarOuAtualizarGasto);
 
   async function removerGasto(id){
     const item = estado.gastos.find(item => item.id === id);
@@ -275,7 +313,6 @@
         method: 'DELETE',
         body: JSON.stringify({ id: id })
       });
-      if(editandoGastoId === id){ editandoGastoId = null; document.getElementById('gasto-botao-adicionar').textContent = 'Adicionar despesa'; }
       statusEl.textContent = 'removido';
       await carregarEstado();
     }catch(e){
@@ -292,96 +329,15 @@
     document.getElementById('gasto-data').value = formatarDataInput(g.data);
     document.getElementById(g.fixa ? 'gasto-fixa' : 'gasto-variavel').checked = true;
     editandoGastoId = id;
+    document.getElementById('gasto-titulo').textContent = 'Editar despesa';
     document.getElementById('gasto-botao-adicionar').textContent = 'Salvar alteração';
     interfaceOMV.abrir('form-gasto');
   }
 
-  function renderizarTabelaGastos(mes){
-    const gastosDoMes = estado.gastos.filter(g => g.data.slice(0,7) === mes);
-    const corpo = document.getElementById('gasto-tabela-corpo');
-    corpo.innerHTML='';
-    const ordenados = [...gastosDoMes].sort((a,b)=> b.data.localeCompare(a.data));
-    if(ordenados.length===0){
-      corpo.innerHTML = '<tr class="linha-vazia"><td colspan="5">Nenhuma despesa lançada em ' + formatarChaveMes(mes) + '</td></tr>';
-    } else {
-      ordenados.forEach(g=>{
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${formatarDataBR(g.data)}</td>
-          <td>${escaparHtml(g.desc)}${g.fixa ? ' <span class="etiqueta etiqueta-fixa">Fixa</span>' : ''}</td>
-          <td><span class="etiqueta" style="background:${CORES_CATEGORIA_GASTO[g.cat] || '#8A8775'}26; color:${CORES_CATEGORIA_GASTO[g.cat] || '#8A8775'}">${escaparHtml(g.cat)}</span></td>
-          <td class="numero">${formatarMoeda(g.valor)}</td>
-          <td class="celula-acoes">
-            <button class="botao-icone" data-editar="${g.id}" title="Editar" aria-label="Editar ${escaparHtml(g.desc)}">${ICONES.editar}</button>
-            <button class="botao-icone botao-perigo" data-id="${g.id}" title="Remover" aria-label="Remover ${escaparHtml(g.desc)}">${ICONES.remover}</button>
-          </td>
-        `;
-        tr.querySelector('[data-editar]').addEventListener('click', ()=>editarGasto(g.id));
-        tr.querySelector('[data-id]').addEventListener('click', ()=>removerGasto(g.id));
-        corpo.appendChild(tr);
-      });
-    }
-  }
-
-  function renderizarGraficoGastos(mes){
-    const gastosDoMes = estado.gastos.filter(g => g.data.slice(0,7) === mes);
-    const porCategoria={};
-    gastosDoMes.forEach(g=> porCategoria[g.cat]=(porCategoria[g.cat]||0)+g.valor);
-    const rotulos = Object.keys(porCategoria);
-    const dados = Object.values(porCategoria);
-    const cores = rotulos.map(l=>CORES_CATEGORIA_GASTO[l]||'#8A8775');
-
-    const ctx = document.getElementById('grafico-gastos');
-    if(graficoGastos) graficoGastos.destroy();
-
-    const legenda = document.getElementById('legenda-gastos');
-    ctx.parentElement.hidden = rotulos.length === 0;
-    if(rotulos.length===0){
-      legenda.innerHTML = '<span style="font-style:italic; color:var(--texto-fraca);">Nenhuma despesa neste mês ainda</span>';
-      return;
-    }
-
-    graficoGastos = new Chart(ctx, {
-      type:'doughnut',
-      data:{
-        labels:rotulos,
-        datasets:[{
-          data:dados, backgroundColor:cores, borderColor:'var(--fundo-card)', borderWidth:3,
-          hoverOffset:10
-        }]
-      },
-      options:{
-        responsive:true, maintainAspectRatio:false, cutout:'68%',
-        plugins:{
-          legend:{ display:false },
-          tooltip:{
-            backgroundColor:'rgba(20,23,33,0.94)',
-            titleFont:{ family:"'Inter', sans-serif", size:12, weight:'600' },
-            bodyFont:{ family:"'Inter', sans-serif", size:13 },
-            padding:12, cornerRadius:6, displayColors:true,
-            callbacks:{
-              label:(ctx)=>{
-                const total = ctx.dataset.data.reduce((a,b)=>a+b,0);
-                const pct = total ? ((ctx.raw/total)*100).toFixed(1) : 0;
-                return ' ' + formatarMoeda(ctx.raw) + '  (' + pct.replace('.',',') + '%)';
-              }
-            }
-          }
-        },
-        animation:{ animateRotate:true, duration:500 }
-      }
-    });
-
-    const total = dados.reduce((a,b)=>a+b,0);
-    legenda.innerHTML = rotulos.map((l,i)=>{
-      const pct = total? (dados[i]/total*100):0;
-      return `<span><span class="ponto-legenda" style="background:${cores[i]}"></span>${escaparHtml(l)} ${formatarPercentual(pct)}</span>`;
-    }).join('');
-  }
-
   // ---------- RECEITAS ----------
 
-  document.getElementById('receita-botao-adicionar').addEventListener('click', async ()=>{
+  document.getElementById('form-receita').addEventListener('submit', async (event)=>{
+    event.preventDefault();
     const desc = document.getElementById('receita-descricao').value.trim();
     const cat = document.getElementById('receita-categoria').value;
     const valor = parseDecimal(document.getElementById('receita-valor').value);
@@ -390,26 +346,27 @@
     if (!Number.isFinite(valor) || valor <= 0) { interfaceOMV.invalido('receita' + '-valor', 'Informe um valor maior que zero.'); return; }
     if (!interfaceOMV.dataValida('receita' + '-data', true)) return;
     const statusEl = document.getElementById('status-salvamento');
+    const botao = document.getElementById('receita-botao-adicionar');
+    botao.disabled = true;
     try{
       if(editandoReceitaId){
         await auth.apiFetch('/receitas', {
           method: 'PUT',
           body: JSON.stringify({ id: editandoReceitaId, descricao: desc, categoria: cat, valor: valor, data: data })
         });
-        editandoReceitaId = null;
-        document.getElementById('receita-botao-adicionar').textContent = 'Adicionar receita';
       } else {
         await auth.apiFetch('/receitas', {
           method: 'POST',
           body: JSON.stringify({ descricao: desc, categoria: cat, valor: valor, data: data })
         });
-        document.getElementById('receita-descricao').value='';
-        document.getElementById('receita-valor').value='';
       }
+      document.getElementById('dialogo-receita').close();
       statusEl.textContent = 'salvo';
       await carregarEstado();
     }catch(e){
       statusEl.textContent = 'erro ao salvar';
+    }finally{
+      botao.disabled = false;
     }
   });
 
@@ -422,7 +379,6 @@
         method: 'DELETE',
         body: JSON.stringify({ id: id })
       });
-      if(editandoReceitaId === id){ editandoReceitaId = null; document.getElementById('receita-botao-adicionar').textContent = 'Adicionar receita'; }
       statusEl.textContent = 'removido';
       await carregarEstado();
     }catch(e){
@@ -438,91 +394,109 @@
     document.getElementById('receita-valor').value = formatarMoedaInput(r.valor);
     document.getElementById('receita-data').value = formatarDataInput(r.data);
     editandoReceitaId = id;
+    document.getElementById('receita-titulo').textContent = 'Editar receita';
     document.getElementById('receita-botao-adicionar').textContent = 'Salvar alteração';
     interfaceOMV.abrir('form-receita');
   }
 
-  function renderizarTabelaReceitas(mes){
-    const receitasDoMes = estado.receitas.filter(r => r.data.slice(0,7) === mes);
-    const corpo = document.getElementById('receita-tabela-corpo');
-    corpo.innerHTML='';
-    const ordenadas = [...receitasDoMes].sort((a,b)=> b.data.localeCompare(a.data));
-    if(ordenadas.length===0){
-      corpo.innerHTML = '<tr class="linha-vazia"><td colspan="5">Nenhuma receita lançada em ' + formatarChaveMes(mes) + '</td></tr>';
-    } else {
-      ordenadas.forEach(r=>{
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${formatarDataBR(r.data)}</td>
-          <td>${escaparHtml(r.desc)}</td>
-          <td><span class="etiqueta" style="background:${CORES_CATEGORIA_RECEITA[r.cat] || '#8A8775'}26; color:${CORES_CATEGORIA_RECEITA[r.cat] || '#8A8775'}">${escaparHtml(r.cat)}</span></td>
-          <td class="numero">${formatarMoeda(r.valor)}</td>
-          <td class="celula-acoes">
-            <button class="botao-icone" data-editar="${r.id}" title="Editar" aria-label="Editar ${escaparHtml(r.desc)}">${ICONES.editar}</button>
-            <button class="botao-icone botao-perigo" data-id="${r.id}" title="Remover" aria-label="Remover ${escaparHtml(r.desc)}">${ICONES.remover}</button>
-          </td>
-        `;
-        tr.querySelector('[data-editar]').addEventListener('click', ()=>editarReceita(r.id));
-        tr.querySelector('[data-id]').addEventListener('click', ()=>removerReceita(r.id));
-        corpo.appendChild(tr);
-      });
-    }
+  // ---------- LISTAS E GRÁFICOS ----------
+
+  const TIPOS = {
+    gastos: { prefixo:'gasto', nome:'despesa', cores:CORES_CATEGORIA_GASTO, editar:editarGasto, remover:removerGasto },
+    receitas: { prefixo:'receita', nome:'receita', cores:CORES_CATEGORIA_RECEITA, editar:editarReceita, remover:removerReceita }
+  };
+  const corDe = (tipo, categoria) => TIPOS[tipo].cores[categoria] || '#8A8775';
+
+  function renderizarLancamentos(tipo, mes){
+    const doMes = estado[tipo].filter(i => i.data.slice(0,7) === mes);
+    if(!doMes.some(i => i.cat === filtro[tipo])) filtro[tipo] = null;
+    renderizarTabela(tipo, mes, doMes);
+    renderizarDistribuicao(tipo, mes, doMes);
   }
 
-  function renderizarGraficoReceitas(mes){
-    const receitasDoMes = estado.receitas.filter(r => r.data.slice(0,7) === mes);
-    const porCategoria={};
-    receitasDoMes.forEach(r=> porCategoria[r.cat]=(porCategoria[r.cat]||0)+r.valor);
-    const rotulos = Object.keys(porCategoria);
-    const dados = Object.values(porCategoria);
-    const cores = rotulos.map(l=>CORES_CATEGORIA_RECEITA[l]||'#8A8775');
+  // Clicar de novo na mesma categoria remove o filtro.
+  function filtrarCategoria(tipo, categoria){
+    filtro[tipo] = filtro[tipo] === categoria ? null : categoria;
+    const mes = mesSelecionado();
+    renderizarTabela(tipo, mes, estado[tipo].filter(i => i.data.slice(0,7) === mes));
+    marcarFiltro(tipo);
+  }
 
-    const ctx = document.getElementById('grafico-receitas');
-    if(graficoReceitas) graficoReceitas.destroy();
+  function marcarFiltro(tipo){
+    const legenda = document.getElementById('legenda-' + tipo);
+    legenda.classList.toggle('filtrada', filtro[tipo] !== null);
+    legenda.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.categoria === filtro[tipo])));
+  }
 
-    const legenda = document.getElementById('legenda-receitas');
-    ctx.parentElement.hidden = rotulos.length === 0;
-    if(rotulos.length===0){
-      legenda.innerHTML = '<span style="font-style:italic; color:var(--texto-fraca);">Nenhuma receita neste mês ainda</span>';
+  function renderizarTabela(tipo, mes, doMes){
+    const { prefixo, nome, editar, remover } = TIPOS[tipo];
+    const visiveis = doMes
+      .filter(i => filtro[tipo] === null || i.cat === filtro[tipo])
+      .sort((a,b) => b.data.localeCompare(a.data));
+    document.getElementById(prefixo + '-total').textContent = formatarMoeda(visiveis.reduce((s,i) => s + i.valor, 0));
+    const corpo = document.getElementById(prefixo + '-tabela-corpo');
+    if(visiveis.length === 0){
+      corpo.innerHTML = '<tr class="linha-vazia"><td colspan="5">Nenhuma ' + nome + ' lançada em ' + formatarChaveMes(mes) + '</td></tr>';
       return;
     }
+    corpo.innerHTML = '';
+    visiveis.forEach(i => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="data-lancamento">${formatarDataBR(i.data).slice(0,5)}</td>
+        <td class="descricao">${escaparHtml(i.desc)}${i.fixa ? ' <span class="etiqueta-fixa">fixa</span>' : ''}</td>
+        <td class="categoria"><span class="etiqueta"><span class="ponto-legenda" style="background:${corDe(tipo, i.cat)}"></span>${escaparHtml(i.cat)}</span></td>
+        <td class="numero">${formatarMoeda(i.valor)}</td>
+        <td class="celula-acoes">
+          <button class="botao-icone" data-editar title="Editar" aria-label="Editar ${escaparHtml(i.desc)}">${ICONES.editar}</button>
+          <button class="botao-icone botao-perigo" data-remover title="Remover" aria-label="Remover ${escaparHtml(i.desc)}">${ICONES.remover}</button>
+        </td>
+      `;
+      tr.querySelector('[data-editar]').addEventListener('click', () => editar(i.id));
+      tr.querySelector('[data-remover]').addEventListener('click', () => remover(i.id));
+      corpo.appendChild(tr);
+    });
+  }
 
-    graficoReceitas = new Chart(ctx, {
+  function renderizarDistribuicao(tipo, mes, doMes){
+    const porCategoria = {};
+    doMes.forEach(i => porCategoria[i.cat] = (porCategoria[i.cat] || 0) + i.valor);
+    const categorias = Object.entries(porCategoria).sort((a,b) => b[1] - a[1]);
+    const total = categorias.reduce((s,c) => s + c[1], 0);
+
+    if(graficos[tipo]) graficos[tipo].destroy();
+    graficos[tipo] = null;
+    document.getElementById('distribuicao-' + tipo).hidden = categorias.length === 0;
+    if(!categorias.length) return;
+
+    const legenda = document.getElementById('legenda-' + tipo);
+    legenda.innerHTML = categorias.map(([categoria, valor]) => `
+      <button type="button" class="legenda-item" data-categoria="${escaparHtml(categoria)}">
+        <span class="ponto-legenda" style="background:${corDe(tipo, categoria)}"></span>
+        <span>${escaparHtml(categoria)}</span>
+        <span>${formatarMoeda(valor)}</span>
+        <span class="pct">${Math.round(valor / total * 100)}%</span>
+      </button>`).join('');
+    legenda.querySelectorAll('button').forEach(b => b.addEventListener('click', () => filtrarCategoria(tipo, b.dataset.categoria)));
+    marcarFiltro(tipo);
+
+    graficos[tipo] = new Chart(document.getElementById('grafico-' + tipo), {
       type:'doughnut',
       data:{
-        labels:rotulos,
-        datasets:[{
-          data:dados, backgroundColor:cores, borderColor:'var(--fundo-card)', borderWidth:3,
-          hoverOffset:10
-        }]
+        labels:categorias.map(c => c[0]),
+        datasets:[{ data:categorias.map(c => c[1]), backgroundColor:categorias.map(c => corDe(tipo, c[0])), borderWidth:0, spacing:2, hoverOffset:6 }]
       },
       options:{
-        responsive:true, maintainAspectRatio:false, cutout:'68%',
+        responsive:true, maintainAspectRatio:false, cutout:'70%', layout:{ padding:4 },
+        onClick:(evento, partes) => { if(partes.length) filtrarCategoria(tipo, categorias[partes[0].index][0]); },
+        onHover:(evento, partes) => { evento.native.target.style.cursor = partes.length ? 'pointer' : 'default'; },
         plugins:{
           legend:{ display:false },
-          tooltip:{
-            backgroundColor:'rgba(20,23,33,0.94)',
-            titleFont:{ family:"'Inter', sans-serif", size:12, weight:'600' },
-            bodyFont:{ family:"'Inter', sans-serif", size:13 },
-            padding:12, cornerRadius:6, displayColors:true,
-            callbacks:{
-              label:(ctx)=>{
-                const total = ctx.dataset.data.reduce((a,b)=>a+b,0);
-                const pct = total ? ((ctx.raw/total)*100).toFixed(1) : 0;
-                return ' ' + formatarMoeda(ctx.raw) + '  (' + pct.replace('.',',') + '%)';
-              }
-            }
-          }
+          tooltip:{ backgroundColor:'#16305a', padding:10, cornerRadius:8, callbacks:{ label:(item) => ' ' + formatarMoeda(item.raw) } }
         },
-        animation:{ animateRotate:true, duration:500 }
+        animation:{ duration:400 }
       }
     });
-
-    const total = dados.reduce((a,b)=>a+b,0);
-    legenda.innerHTML = rotulos.map((l,i)=>{
-      const pct = total? (dados[i]/total*100):0;
-      return `<span><span class="ponto-legenda" style="background:${cores[i]}"></span>${escaparHtml(l)} ${formatarPercentual(pct)}</span>`;
-    }).join('');
   }
 
   carregarEstado();

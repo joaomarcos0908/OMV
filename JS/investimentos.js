@@ -92,8 +92,8 @@
   };
 
   const CORES_TIPO = {
-    'Ações':'#3F5C78','FIIs':'#9C6F1F','Renda Fixa':'#1F6F54',
-    'Tesouro Direto':'#2E86AB','Criptomoedas':'#B2492E','Fundos':'#6E4F9E','Outros':'#8A8775'
+    'Ações':'#4C8DFF','FIIs':'#E0B94A','Renda Fixa':'#3DD68C',
+    'Tesouro Direto':'#5AC8D8','Criptomoedas':'#F28B82','Fundos':'#B57BEE','Outros':'#9AA0A8'
   };
 
   let estado = { receitas:[], gastos:[], metas:[], investimentos:[] };
@@ -153,6 +153,7 @@
     try{
       await auth.apiFetch('/investimentos', {
         method: 'PUT',
+        silencioso: true,
         body: JSON.stringify({
           id: inv.id,
           nome: inv.nome,
@@ -458,16 +459,28 @@
     }
   }
 
-  document.getElementById('rendafixa-tipo-rendimento').addEventListener('change', function(){
+  const rendimentoSelect = document.getElementById('rendafixa-tipo-rendimento');
+  function atualizarRendimento(){
     const labels = { 'cdi':'Percentual do CDI (ex: 100)','selic':'Percentual da Selic (ex: 100)','pre':'Taxa fixa % a.a. (ex: 13,5)','ipca':'Taxa IPCA + % a.a. (ex: 5,5)' };
-    rendafixaTaxaRotulo.textContent = labels[this.value] || 'Taxa';
-    if(this.value === 'ipca'){
+    rendafixaTaxaRotulo.textContent = labels[rendimentoSelect.value] || 'Taxa';
+    if(rendimentoSelect.value === 'ipca'){
       grupoIpcaInfo.style.display = '';
       ipcaCache = null;
       atualizarIpcaInfo();
     } else {
       grupoIpcaInfo.style.display = 'none';
     }
+  }
+  rendimentoSelect.addEventListener('change', atualizarRendimento);
+
+  // Volta o formulário para "novo ativo", inclusive após cancelar uma edição.
+  document.getElementById('dialogo-investimento').addEventListener('reiniciar', () => {
+    editandoId = null;
+    tipoEscolhido = false;
+    document.getElementById('investimento-titulo').textContent = 'Novo ativo';
+    document.getElementById('investimento-botao-adicionar').textContent = 'Adicionar ativo';
+    atualizarFormulario();
+    atualizarRendimento();
   });
 
   rendafixaTaxaInput.addEventListener('input', function(){
@@ -486,7 +499,8 @@
     }
   });
 
-  document.getElementById('investimento-botao-adicionar').addEventListener('click', async function(){
+  document.getElementById('form-investimento').addEventListener('submit', async function(event){
+    event.preventDefault();
     const nome = nomeInput.value.trim();
     const tipo = tipoSelect.value;
     if (!nome) { interfaceOMV.invalido('investimento-nome', 'Informe o ticker ou nome do ativo.'); return; }
@@ -517,6 +531,8 @@
     }
 
     const statusEl = document.getElementById('status-salvamento');
+    const botao = document.getElementById('investimento-botao-adicionar');
+    botao.disabled = true;
     try{
       let inv;
       if(editandoId){
@@ -527,21 +543,13 @@
           const idx = estado.investimentos.findIndex(i => i.id === editandoId);
           if(idx !== -1) estado.investimentos[idx] = inv; else estado.investimentos.push(inv);
         }
-        editandoId = null;
-        document.getElementById('investimento-botao-adicionar').textContent = 'Adicionar investimento';
       } else {
         const res = await auth.apiFetch('/investimentos', { method: 'POST', body: JSON.stringify(payload) });
         inv = res && res.investimento ? normalizarInvestimento(res.investimento) : null;
         if(inv) estado.investimentos.push(inv);
       }
 
-      nomeInput.value = '';
-      tipoEscolhido = false;
-      document.getElementById('investimento-quantidade').value = '1';
-      document.getElementById('investimento-preco-medio').value = '';
-      document.getElementById('rendafixa-data-aplicacao').value = '';
-      document.getElementById('rendafixa-valor-aplicado').value = '';
-      document.getElementById('rendafixa-taxa').value = '';
+      document.getElementById('dialogo-investimento').close();
       renderizarTudo();
 
       if(inv){
@@ -574,6 +582,8 @@
       }
     }catch(e){
       statusEl.textContent = 'erro ao salvar';
+    }finally{
+      botao.disabled = false;
     }
   });
 
@@ -584,7 +594,6 @@
     try{
       await auth.apiFetch('/investimentos', { method: 'DELETE', body: JSON.stringify({ id }) });
       estado.investimentos = estado.investimentos.filter(i => i.id !== id);
-      if(editandoId === id){ editandoId = null; document.getElementById('investimento-botao-adicionar').textContent = 'Adicionar investimento'; }
       statusEl.textContent = 'removido';
       renderizarTudo();
     }catch(e){
@@ -609,15 +618,17 @@
     if(i.tipo === 'Renda Fixa' || i.tipo === 'Tesouro Direto'){
       document.getElementById('rendafixa-data-aplicacao').value = formatarDataInput(i.dataAplicacao);
       document.getElementById('rendafixa-valor-aplicado').value = formatarMoedaInput(i.valorAplicado);
-      document.getElementById('rendafixa-tipo-rendimento').value = i.tipoRendimento;
+      rendimentoSelect.value = i.tipoRendimento;
+      atualizarRendimento();
       document.getElementById('rendafixa-taxa').value = i.taxa;
     } else {
       document.getElementById('investimento-quantidade').value = i.quantidade;
       document.getElementById('investimento-preco-medio').value = formatarMoedaInput(i.precoMedio);
     }
     editandoId = i.id;
+    document.getElementById('investimento-titulo').textContent = 'Editar ativo';
     document.getElementById('investimento-botao-adicionar').textContent = 'Salvar alteração';
-    window.scrollTo({top:0, behavior:'smooth'});
+    interfaceOMV.abrir('form-investimento');
   }
 
   function renderizarTudo(){
@@ -634,9 +645,9 @@
     const retorno = totalAtual - totalInvestido;
     const retornoPct = totalInvestido > 0 ? (retorno / totalInvestido) * 100 : 0;
     document.getElementById('investimento-resumo').innerHTML = `
-      <div class="indicador">
+      <div class="indicador indicador--principal">
         <div class="indicador-rotulo">Patrimônio</div>
-        <div class="indicador-valor ${totalAtual > 0 ? 'positivo' : ''}">${formatarMoeda(totalAtual)}</div>
+        <div class="indicador-valor">${formatarMoeda(totalAtual)}</div>
       </div>
       <div class="indicador">
         <div class="indicador-rotulo">Total investido</div>
@@ -672,7 +683,7 @@
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td>${escaparHtml(i.nome)}${auto ? ' <span class="selo-cotacao automatica">auto</span>' : ' <span class="selo-cotacao manual">manual</span>'}</td>
-        <td><span class="etiqueta" style="background:${CORES_TIPO[i.tipo] || '#8A8775'}26; color:${CORES_TIPO[i.tipo] || '#8A8775'}">${escaparHtml(i.tipo)}</span></td>
+        <td><span class="etiqueta"><span class="ponto-legenda" style="background:${CORES_TIPO[i.tipo] || '#8A8775'}"></span>${escaparHtml(i.tipo)}</span></td>
         <td class="numero">${formatarMoeda(investido)}</td>
         <td class="numero">${formatarMoeda(atual)}</td>
         <td class="numero ${retorno >= 0 ? 'positivo' : 'negativo'}">${formatarMoeda(retorno)} (${formatarPercentual(retornoPct)})</td>
@@ -711,12 +722,11 @@
       data:{
         labels:rotulos,
         datasets:[{
-          data:dados, backgroundColor:cores, borderColor:'var(--fundo-card)', borderWidth:3,
-          hoverOffset:10
+          data:dados, backgroundColor:cores, borderWidth:0, spacing:2, hoverOffset:6
         }]
       },
       options:{
-        responsive:true, maintainAspectRatio:false, cutout:'68%',
+        responsive:true, maintainAspectRatio:false, cutout:'70%', layout:{ padding:4 },
         plugins:{
           legend:{ display:false },
           tooltip:{
@@ -739,7 +749,7 @@
     const total = dados.reduce((a,b)=>a+b,0);
     legendaEl.innerHTML = rotulos.map((l,i)=>{
       const pct = total ? (dados[i]/total*100) : 0;
-      return '<span><span class="ponto-legenda" style="background:'+cores[i]+'"></span>'+escaparHtml(l)+' '+formatarPercentual(pct)+'</span>';
+      return '<div class="legenda-item"><span class="ponto-legenda" style="background:'+cores[i]+'"></span><span>'+escaparHtml(l)+'</span><span>'+formatarMoeda(dados[i])+'</span><span class="pct">'+Math.round(pct)+'%</span></div>';
     }).join('');
   }
 
@@ -758,9 +768,8 @@
         datasets:[{
           label:'Retorno (%)',
           data:retornos,
-          backgroundColor:cores.map(c => c + 'CC'),
-          borderColor:cores,
-          borderWidth:1,
+          backgroundColor:cores,
+          maxBarThickness:36,
           borderRadius:5,
           borderSkipped:false,
           hoverBackgroundColor:cores
@@ -781,7 +790,8 @@
         scales:{
           y:{
             beginAtZero:true,
-            grid:{ color:'#23272E', drawBorder:false },
+            grid:{ color:'rgba(143,188,255,.1)' },
+            border:{ display:false },
             ticks:{
               callback:(v) => v+'%',
               font:{ family:"'Inter', sans-serif", size:11 },
@@ -858,7 +868,7 @@
     this.textContent = 'Atualizando...';
     await atualizarTodasCotacoes();
     this.disabled = false;
-    this.textContent = 'Atualizar todas as cotações';
+    this.textContent = 'Atualizar cotações';
   });
 
   setInterval(() => {

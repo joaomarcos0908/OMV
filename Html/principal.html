@@ -28,75 +28,108 @@
     <meta name="twitter:title" content="Painel — OMV | Organiza Minha Vida" />
     <meta name="twitter:description" content="Painel de controle financeiro pessoal: receitas, despesas e saldo do mês em um só lugar." />
     <meta name="twitter:image" content="https://omv-lake.vercel.app/assets/og-image.png" />
-    <link rel="stylesheet" href="/CSS/estilosPagSecundarias.css" />
     <link rel="stylesheet" href="/CSS/interface.css" />
+    <link rel="stylesheet" href="/CSS/estilosPagSecundarias.css" />
   </head>
   <body>
-    <div class="aplicativo aplicativo--largo">
+    <div class="aplicativo">
       <header class="cabecalho-topo">
-        <div>
-          <span class="marca-eyebrow">livro-caixa pessoal</span>
-          <h1>
-            <img
-              class="marca-logo"
-              src="/assets/marca.svg"
-              alt=""
-              width="22"
-              height="22"
-            />
-            OMV
-          </h1>
-        </div>
+        <a class="marca" href="/app"><img class="marca-logo" src="/assets/marca.svg" alt="" width="26" height="26" />OMV</a>
         <nav class="menu-abas" aria-label="Navegação principal">
           <a class="aba-botao ativo" href="/app" aria-current="page">Início</a>
           <a class="aba-botao" href="/app/investimentos">Investimentos</a>
           <a class="aba-botao" href="/app/metas">Metas</a>
         </nav>
-        <span class="status-salvamento" id="status-salvamento" role="status" aria-live="polite"
-          >carregando...</span
-        >
-        <button id="botao-sair" class="botao-voltar botao-perigo">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
+        <span class="status-salvamento" id="status-salvamento" role="status" aria-live="polite">carregando...</span>
+        <button id="botao-sair" class="botao-voltar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
           Sair
         </button>
       </header>
 
-      <div class="cartao">
-        <div class="cartao-cabecalho">
-          <h2>Resumo Mensal</h2>
-          <div class="campo campo-media" style="margin: 0">
-            <label for="filtro-mes">Mês</label>
-            <select id="filtro-mes"></select>
-          </div>
+      <main>
+      <div class="topo-pagina">
+        <h1 class="seletor-mes">
+          <button class="botao-icone" id="mes-anterior" aria-label="Mês anterior" title="Mês anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg></button>
+          <select id="filtro-mes" aria-label="Mês exibido"></select>
+          <button class="botao-icone" id="mes-seguinte" aria-label="Mês seguinte" title="Mês seguinte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg></button>
+        </h1>
+        <div class="acoes-painel">
+          <button class="botao-secundario" data-abrir="form-receita">Nova receita</button>
+          <button class="botao-primario" data-abrir="form-gasto">Nova despesa</button>
         </div>
-        <div
-          class="grade-indicadores grade-indicadores--resumo"
-          id="resumo-indicadores"
-        ></div>
       </div>
 
-      <div class="acoes-painel"><button class="botao-primario" data-abrir="form-receita">Nova receita</button><button class="botao-secundario" data-abrir="form-gasto">Nova despesa</button></div><details class="formulario-recolhivel" id="abrir-form-receita"><summary>Nova receita</summary><div class="cartao" id="form-receita">
-          <h2>Nova receita</h2>
+      <div class="grade-indicadores" id="resumo-indicadores"></div>
+
+      <div class="grade-dupla">
+        <section class="cartao" aria-labelledby="titulo-gastos">
+          <div class="cartao-cabecalho">
+            <h2 id="titulo-gastos">Despesas</h2>
+            <span class="total" id="gasto-total"></span>
+          </div>
+          <div class="distribuicao" id="distribuicao-gastos">
+            <div class="grafico">
+              <canvas id="grafico-gastos" role="img" aria-label="Gráfico da distribuição por categoria: despesas"></canvas>
+            </div>
+            <div class="legenda" id="legenda-gastos" role="group" aria-label="Filtrar despesas por categoria"></div>
+          </div>
+          <table class="tabela-lancamentos">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Descrição</th>
+                <th>Categoria</th>
+                <th class="numero">Valor</th>
+                <th class="celula-acoes"><span hidden>Ações</span></th>
+              </tr>
+            </thead>
+            <tbody id="gasto-tabela-corpo"></tbody>
+          </table>
+        </section>
+        <section class="cartao" aria-labelledby="titulo-receitas">
+          <div class="cartao-cabecalho">
+            <h2 id="titulo-receitas">Receitas</h2>
+            <span class="total" id="receita-total"></span>
+          </div>
+          <div class="distribuicao" id="distribuicao-receitas">
+            <div class="grafico">
+              <canvas id="grafico-receitas" role="img" aria-label="Gráfico da distribuição por categoria: receitas"></canvas>
+            </div>
+            <div class="legenda" id="legenda-receitas" role="group" aria-label="Filtrar receitas por categoria"></div>
+          </div>
+          <table class="tabela-lancamentos">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Descrição</th>
+                <th>Categoria</th>
+                <th class="numero">Valor</th>
+                <th class="celula-acoes"><span hidden>Ações</span></th>
+              </tr>
+            </thead>
+            <tbody id="receita-tabela-corpo"></tbody>
+          </table>
+        </section>
+      </div>
+      </main>
+    </div>
+
+    <dialog id="dialogo-receita" aria-labelledby="receita-titulo">
+      <form class="cartao" id="form-receita" novalidate>
+        <h2 id="receita-titulo">Nova receita</h2>
           <div class="linha-formulario">
-            <div class="campo">
+            <div class="campo campo-inteiro">
               <label for="receita-descricao">Descrição</label>
-              <input
-                type="text"
-                id="receita-descricao"
-                placeholder="Ex: Salário"
-              />
+              <input id="receita-descricao" type="text" placeholder="Ex: Salário" />
+            </div>
+            <div class="campo">
+              <label for="receita-valor">Valor (R$)</label>
+              <input id="receita-valor" type="text" inputmode="decimal" placeholder="0,00" />
+            </div>
+            <div class="campo">
+              <label for="receita-data">Data</label>
+              <input id="receita-data" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" />
             </div>
             <div class="campo">
               <label for="receita-categoria">Categoria</label>
@@ -107,41 +140,29 @@
                 <option>Outros</option>
               </select>
             </div>
-            <div class="campo campo-estreita">
-              <label for="receita-valor">Valor (R$)</label>
-              <input
-                type="text"
-                id="receita-valor"
-                inputmode="decimal"
-                placeholder="0,00"
-              />
-            </div>
-            <div class="campo campo-media">
-              <label for="receita-data">Data</label>
-              <input
-                type="text"
-                id="receita-data"
-                placeholder="dd/mm/aaaa"
-                inputmode="numeric"
-                maxlength="10"
-              />
-            </div>
           </div>
-          <div class="rodape-formulario">
-            <button class="botao-primario" id="receita-botao-adicionar">
-              Adicionar receita
-            </button>
-          </div>
-        </div></details><details class="formulario-recolhivel" id="abrir-form-gasto"><summary>Nova despesa</summary><div class="cartao" id="form-gasto">
-          <h2>Nova despesa</h2>
+        <div class="rodape-formulario">
+          <button type="button" class="botao-secundario" data-fechar>Cancelar</button>
+          <button type="submit" class="botao-primario" id="receita-botao-adicionar">Adicionar receita</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dialogo-gasto" aria-labelledby="gasto-titulo">
+      <form class="cartao" id="form-gasto" novalidate>
+        <h2 id="gasto-titulo">Nova despesa</h2>
           <div class="linha-formulario">
-            <div class="campo">
+            <div class="campo campo-inteiro">
               <label for="gasto-descricao">Descrição</label>
-              <input
-                type="text"
-                id="gasto-descricao"
-                placeholder="Ex: Supermercado"
-              />
+              <input id="gasto-descricao" type="text" placeholder="Ex: Supermercado" />
+            </div>
+            <div class="campo">
+              <label for="gasto-valor">Valor (R$)</label>
+              <input id="gasto-valor" type="text" inputmode="decimal" placeholder="0,00" />
+            </div>
+            <div class="campo">
+              <label for="gasto-data">Data</label>
+              <input id="gasto-data" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" />
             </div>
             <div class="campo">
               <label for="gasto-categoria">Categoria</label>
@@ -155,121 +176,22 @@
                 <option>Outros</option>
               </select>
             </div>
-            <div class="campo campo-estreita">
-              <label>Tipo</label><p class="texto-ajuda" id="ajuda-despesa-fixa">Despesas fixas se repetem automaticamente nos próximos meses.</p>
+            <div class="campo" role="radiogroup" aria-labelledby="gasto-tipo-rotulo">
+              <span class="rotulo" id="gasto-tipo-rotulo">Tipo</span>
               <div class="grupo-radio">
-                <label class="radio-opcao">
-                  <input
-                    type="radio"
-                    name="gasto-tipo"
-                    id="gasto-variavel"
-                    value="variavel"
-                    checked
-                  />
-                  <span>Variável</span>
-                </label>
-                <label class="radio-opcao">
-                  <input
-                    type="radio"
-                    name="gasto-tipo"
-                    aria-describedby="ajuda-despesa-fixa" id="gasto-fixa"
-                    value="fixa"
-                  />
-                  <span>Fixa</span>
-                </label>
+                <label class="radio-opcao"><input type="radio" name="gasto-tipo" id="gasto-variavel" value="variavel" checked /><span>Variável</span></label>
+                <label class="radio-opcao"><input type="radio" name="gasto-tipo" id="gasto-fixa" value="fixa" aria-describedby="ajuda-despesa-fixa" /><span>Fixa</span></label>
               </div>
             </div>
-            <div class="campo campo-estreita">
-              <label for="gasto-valor">Valor (R$)</label>
-              <input
-                type="text"
-                id="gasto-valor"
-                inputmode="decimal"
-                placeholder="0,00"
-              />
-            </div>
-            <div class="campo campo-media">
-              <label for="gasto-data">Data</label>
-              <input
-                type="text"
-                id="gasto-data"
-                placeholder="dd/mm/aaaa"
-                inputmode="numeric"
-                maxlength="10"
-              />
-            </div>
           </div>
-          <div class="rodape-formulario">
-            <button class="botao-primario" id="gasto-botao-adicionar">
-              Adicionar despesa
-            </button>
-          </div>
-        </div></details><div class="grade-dupla">
-        
-
-        
-
-        <div class="cartao" id="tabela-receitas">
-          <h2>Receitas do mês</h2>
-          <div class="tabela-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Data</th>
-                  <th>Descrição</th>
-                  <th>Categoria</th>
-                  <th class="numero">Valor</th>
-                  <th class="celula-acoes"></th>
-                </tr>
-              </thead>
-              <tbody id="receita-tabela-corpo"></tbody>
-            </table>
-          </div>
+          <p class="texto-ajuda" id="ajuda-despesa-fixa">Despesas fixas se repetem automaticamente nos próximos meses.</p>
+        <div class="rodape-formulario">
+          <button type="button" class="botao-secundario" data-fechar>Cancelar</button>
+          <button type="submit" class="botao-primario" id="gasto-botao-adicionar">Adicionar despesa</button>
         </div>
+      </form>
+    </dialog>
 
-        <div class="cartao" id="tabela-gastos">
-          <h2>Despesas do mês</h2>
-          <div class="tabela-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Data</th>
-                  <th>Descrição</th>
-                  <th>Categoria</th>
-                  <th class="numero">Valor</th>
-                  <th class="celula-acoes"></th>
-                </tr>
-              </thead>
-              <tbody id="gasto-tabela-corpo"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="cartao" id="grafico-receitas-card">
-          <h2>Distribuição por categoria (mês selecionado)</h2>
-          <div style="position: relative; height: 240px">
-            <canvas
-              id="grafico-receitas"
-              role="img"
-              aria-label="Gráfico de pizza mostrando a distribuição das receitas por categoria"
-            ></canvas>
-          </div>
-          <div class="legenda" id="legenda-receitas"></div>
-        </div>
-
-        <div class="cartao" id="grafico-gastos-card">
-          <h2>Distribuição por categoria (mês selecionado)</h2>
-          <div style="position: relative; height: 240px">
-            <canvas
-              id="grafico-gastos"
-              role="img"
-              aria-label="Gráfico de pizza mostrando a distribuição dos gastos por categoria"
-            ></canvas>
-          </div>
-          <div class="legenda" id="legenda-gastos"></div>
-        </div>
-      </div>
-    </div>
     <script src="/assets/vendor/chart.umd.js"></script>
     <footer class="rodape-privacidade"><a href="/privacidade">Política de privacidade</a><a href="/app/privacidade">Meus dados</a><a href="mailto:joaomarcosnog10@gmail.com">Contato de privacidade</a></footer>
     <script src="/JS/auth.js"></script>
