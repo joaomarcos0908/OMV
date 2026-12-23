@@ -25,6 +25,9 @@ function dataISOValida(v) {
   const d = new Date(v);
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
+function mesISOValido(v) {
+  return typeof v === 'string' && /^\d{4}-\d{2}$/.test(v) && dataISOValida(v + '-01');
+}
 function dataISOopcional(v) {
   if (v === null || v === undefined || v === '') return true;
   return dataISOValida(v);
@@ -63,6 +66,7 @@ module.exports = {
   valorOpcionalValido,
   dataISOValida,
   dataISOopcional,
+  mesISOValido,
   uuidValido,
   normalizarEmail,
   categoriaGastoValida,

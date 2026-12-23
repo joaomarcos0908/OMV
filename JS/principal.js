@@ -127,11 +127,14 @@
   let graficoReceitas = null;
   let editandoGastoId = null;
   let editandoReceitaId = null;
+  let copiaEmCurso = Promise.resolve();
 
   const mesSelecionado = () => document.getElementById('filtro-mes').value || chaveMesAtual();
 
   async function carregarEstado(){
     const statusEl = document.getElementById('status-salvamento');
+    // recarregar no meio de uma cópia traria a lista sem as novas despesas
+    await copiaEmCurso;
     try{
       const [gastosRes, receitasRes] = await Promise.all([
         auth.apiFetch('/gastos'),
@@ -170,53 +173,44 @@
 
   document.getElementById('filtro-mes').addEventListener('change', renderizarTudo);
 
-  function gerarId(){ return Math.random().toString(36).slice(2, 10); }
-
-  function autoPopularFixas(mes){
-    const mesesComDados = [...new Set(estado.gastos.map(g => g.data.slice(0,7)))].sort();
-    const mesAnterior = mesesComDados.filter(m => m < mes).pop();
-    if (!mesAnterior) return;
-
-    const fixasAnteriores = estado.gastos.filter(g => g.data.slice(0,7) === mesAnterior && g.fixa);
-    if (!fixasAnteriores.length) return;
-
+  // O servidor decide o que copiar e garante que cada despesa fixa seja
+  // repetida uma única vez; aqui só evitamos a chamada quando nada falta.
+  function faltamFixas(mes){
+    const mesAnterior = estado.gastos.map(g => g.data.slice(0,7)).filter(m => m < mes).sort().pop();
+    if (!mesAnterior) return false;
     const descricoesExistentes = new Set(
       estado.gastos.filter(g => g.data.slice(0,7) === mes).map(g => g.desc)
     );
+    return estado.gastos.some(g => g.data.slice(0,7) === mesAnterior && g.fixa && !descricoesExistentes.has(g.desc));
+  }
 
-    const novosGastos = [];
-    for (const g of fixasAnteriores) {
-      if (!descricoesExistentes.has(g.desc)) {
-        const novo = {
-          id: gerarId(), desc: g.desc, cat: g.cat,
-          valor: g.valor, data: mes + '-01', fixa: true
-        };
-        estado.gastos.push(novo);
-        novosGastos.push(novo);
-      }
-    }
-    if (novosGastos.length) {
-      const statusEl = document.getElementById('status-salvamento');
-      statusEl.textContent = 'salvando...';
-      for (const n of novosGastos) {
-        auth.apiFetch('/gastos', {
-          method: 'POST',
-          body: JSON.stringify({ descricao: n.desc, categoria: n.cat, valor: n.valor, data: n.data, fixa: true })
-        }).catch(() => {});
-      }
-      statusEl.textContent = 'tudo salvo';
+  async function copiarFixas(mes){
+    if (!faltamFixas(mes)) return;
+    try{
+      const res = await auth.apiFetch('/gastos', {
+        method: 'POST',
+        silencioso: true,
+        body: JSON.stringify({ copiarFixasPara: mes })
+      });
+      const idsAtuais = new Set(estado.gastos.map(g => g.id));
+      const novos = ((res && res.gastos) || []).map(normalizarGasto).filter(g => !idsAtuais.has(g.id));
+      if (!novos.length) return;
+      estado.gastos.push(...novos);
+      renderizarTudo();
+    }catch(e){
+      document.getElementById('status-salvamento').textContent = 'erro ao copiar despesas fixas';
     }
   }
 
   function renderizarTudo(){
     renderizarFiltroMes();
     const mes = mesSelecionado();
-    autoPopularFixas(mes);
     renderizarResumo(mes);
     renderizarTabelaGastos(mes);
     renderizarTabelaReceitas(mes);
     renderizarGraficoGastos(mes);
     renderizarGraficoReceitas(mes);
+    copiaEmCurso = copiarFixas(mes);
   }
 
   function renderizarResumo(mes){

@@ -168,7 +168,10 @@
           taxa: inv.taxa
         })
       });
-    }catch(e){}
+      return true;
+    }catch(e){
+      return false;
+    }
   }
 
   async function atualizarTodasCotacoes(){
@@ -176,22 +179,24 @@
     atualizando = true;
     try{
       const statusEl = document.getElementById('status-salvamento');
-      const temRendaFixa = estado.investimentos.some(i => i.tipo === 'Renda Fixa' || i.tipo === 'Tesouro Direto');
-      const temApi = estado.investimentos.some(i => TIPOS_COM_COTACAO.includes(i.tipo) && i.quantidade != null);
-      if(!temRendaFixa && !temApi) return;
+      const atualizaveis = estado.investimentos.filter(i =>
+        i.tipo === 'Renda Fixa' || i.tipo === 'Tesouro Direto' ||
+        (TIPOS_COM_COTACAO.includes(i.tipo) && i.quantidade != null));
+      if(!atualizaveis.length) return;
 
       statusEl.textContent = 'atualizando cotações...';
       const hoje = new Date().toISOString().slice(0, 10);
 
-      const cotações = await buscarCotacoesEmLote(estado.investimentos);
-      const atualizados = await Promise.all(estado.investimentos.map(async (inv) => {
+      const cotações = await buscarCotacoesEmLote(atualizaveis);
+      let naoSalvos = 0;
+      const atualizados = await Promise.all(atualizaveis.map(async (inv) => {
         if(inv.tipo === 'Renda Fixa' || inv.tipo === 'Tesouro Direto'){
           const valor = await atualizarCotacaoRendaFixa(inv);
           if(valor == null || !(valor > 0)) return false;
           inv.cotacaoAtual = valor;
           inv.cotacaoAutomatica = true;
           inv.ultimaAtualizacao = hoje;
-          await persistirInvestimento(inv);
+          if(!await persistirInvestimento(inv)) naoSalvos++;
           return true;
         }
         const dados = cotações[inv.nome];
@@ -200,15 +205,16 @@
         inv.cotacaoAtual = preco;
         inv.cotacaoAutomatica = true;
         inv.ultimaAtualizacao = hoje;
-        await persistirInvestimento(inv);
+        if(!await persistirInvestimento(inv)) naoSalvos++;
         return true;
       }));
 
       ultimaAtualizacaoTimestamp = Date.now();
-      const falhas = atualizados.filter(Boolean).length;
-      statusEl.textContent = falhas
-        ? falhas + ' ativo(s) sem cotação'
-        : 'tudo salvo';
+      const semCotacao = atualizados.filter(ok => !ok).length;
+      const avisos = [];
+      if(semCotacao) avisos.push(semCotacao + ' ativo(s) sem cotação');
+      if(naoSalvos) avisos.push(naoSalvos + ' cotação(ões) não salva(s)');
+      statusEl.textContent = avisos.join(', ') || 'tudo salvo';
       renderizarTudo();
     }catch(e){
       document.getElementById('status-salvamento').textContent = 'erro ao atualizar cotações';
@@ -370,12 +376,22 @@
     return inv.valorAplicado || null;
   }
 
+  // O final 11 é usado por FIIs, units e ETFs: só pelo código não dá para
+  // distinguir, então os mais negociados que não são FIIs ficam listados.
+  const UNITS = ['ALUP11','BPAC11','BRBI11','ENGI11','IGTI11','KLBN11','SANB11','SAPR11','TAEE11'];
+  const ETFS = ['BOVA11','BOVV11','BRAX11','DIVO11','ECOO11','FIND11','GOLD11','HASH11','IVVB11','MATB11','NASD11','PIBB11','SMAL11','SPXI11','WRLD11','XINA11'];
+
+  // Devolve null quando o nome não permite concluir o tipo: um palpite errado
+  // muda a forma de cálculo do ativo.
   function detectarTipo(ticker){
     const t = ticker.toUpperCase().trim();
-    if(CRYPTO_CONHECIDOS[t]) return 'Criptomoedas';
+    if(Object.hasOwn(CRYPTO_CONHECIDOS, t)) return 'Criptomoedas';
+    if(/^(CDB|LCI|LCA|CRI|CRA)\b/.test(t)) return 'Renda Fixa';
+    if(/^TESOURO\b/.test(t)) return 'Tesouro Direto';
+    if(UNITS.includes(t)) return 'Ações';
+    if(ETFS.includes(t)) return 'Fundos';
     if(/^[A-Z]{4}11$/.test(t)) return 'FIIs';
     if(/^[A-Z]{4}[0-9]{1,2}$/.test(t)) return 'Ações';
-    if(/^[A-Z0-9]{2,10}$/.test(t)) return 'Criptomoedas';
     return null;
   }
 
@@ -415,7 +431,12 @@
     textoAjuda.innerHTML = '<p>' + (ajudaTextos[tipo] || 'Preencha os campos abaixo.') + '</p>';
   }
 
-  tipoSelect.addEventListener('change', atualizarFormulario);
+  // Depois que o usuário escolhe o tipo, a detecção pelo nome não o substitui.
+  let tipoEscolhido = false;
+  tipoSelect.addEventListener('change', function(){
+    tipoEscolhido = true;
+    atualizarFormulario();
+  });
 
   let ipcaCache = null;
 
@@ -457,7 +478,7 @@
 
   nomeInput.addEventListener('blur', function(){
     const nome = this.value.trim();
-    if(!nome) return;
+    if(!nome || tipoEscolhido) return;
     const detectado = detectarTipo(nome);
     if(detectado){
       tipoSelect.value = detectado;
@@ -515,6 +536,7 @@
       }
 
       nomeInput.value = '';
+      tipoEscolhido = false;
       document.getElementById('investimento-quantidade').value = '1';
       document.getElementById('investimento-preco-medio').value = '';
       document.getElementById('rendafixa-data-aplicacao').value = '';
@@ -582,6 +604,7 @@
     if(!i) return;
     nomeInput.value = i.nome;
     tipoSelect.value = i.tipo;
+    tipoEscolhido = true;
     atualizarFormulario();
     if(i.tipo === 'Renda Fixa' || i.tipo === 'Tesouro Direto'){
       document.getElementById('rendafixa-data-aplicacao').value = formatarDataInput(i.dataAplicacao);

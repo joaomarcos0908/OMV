@@ -62,7 +62,8 @@
   auth.apiFetch = async function(path, options) {
     const botao = document.activeElement;
     const local = botao && botao.closest('.cartao, .meta-item');
-    const escrita = options && ['POST','PUT','DELETE'].includes(options.method);
+    // silencioso: gravação automática, sem ação do usuário para confirmar.
+    const escrita = options && !options.silencioso && ['POST','PUT','DELETE'].includes(options.method);
     const bloquear = escrita && botao && botao.tagName === 'BUTTON';
     const desabilitado = bloquear && botao.disabled;
     if (bloquear) botao.disabled = true;
